@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Manager Enterprise</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        /* ESTILO RESETADO E ORGANIZADO */
+        body { background: #121212; color: #e0e0e0; font-family: 'Segoe UI', monospace; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* TELA DE SEGURANÇA */
+        #lock-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; color: #ff3333;
+        }
+        
+        /* BARRA LATERAL */
+        .sidebar { width: 260px; background: #1e1e1e; border-right: 1px solid #333; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; font-weight: bold; border-bottom: 1px solid #333; color: #fff; text-align: center; }
+        .nav-btn { padding: 15px 20px; cursor: pointer; color: #aaa; transition: 0.2s; border-left: 3px solid transparent; }
+        .nav-btn:hover, .nav-btn.active { background: #2a2a2a; color: #fff; border-left: 3px solid #5865F2; }
+
+        /* CONTEÚDO PRINCIPAL */
+        .main { flex: 1; display: flex; flex-direction: column; background: #222; position: relative; }
+        .tab-content { display: none; padding: 20px; height: 100%; overflow-y: auto; box-sizing: border-box; }
+        .tab-content.active { display: block; }
+
+        /* LAYOUT DE BOTS (ESQUERDA LISTA, DIREITA CONSOLE) */
+        .bot-workspace { display: flex; height: 100%; gap: 15px; }
+        .bot-list-col { width: 250px; overflow-y: auto; background: #1a1a1a; padding: 10px; border-radius: 5px; border: 1px solid #333; }
+        .console-col { flex: 1; display: flex; flex-direction: column; background: #000; border-radius: 5px; border: 1px solid #333; font-family: 'Consolas', monospace; }
+        
+        .bot-card { padding: 10px; margin-bottom: 5px; background: #2d2d2d; border-radius: 4px; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
+        .bot-card.active { border: 1px solid #5865F2; background: #363636; }
+        .status-led { width: 8px; height: 8px; border-radius: 50%; }
+        .led-on { background: #00ff00; box-shadow: 0 0 5px #00ff00; } .led-off { background: #ff0000; }
+
+        #terminal-output { flex: 1; padding: 15px; overflow-y: auto; font-size: 12px; color: #00ff00; }
+        .log-ln { border-bottom: 1px solid #111; padding: 2px 0; word-wrap: break-word; }
+        
+        /* CARD DE ASSINATURA */
+        .plan-card { background: #2a2a2a; padding: 15px; margin-bottom: 10px; border-radius: 5px; border-left: 4px solid #5865F2; }
+        .form-row { display: flex; gap: 10px; margin-top: 10px; }
+        input { background: #111; border: 1px solid #444; color: #fff; padding: 8px; width: 100%; border-radius: 4px; }
+        button { background: #5865F2; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        /* MODO CELULAR */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .sidebar { width: 100%; height: 60px; flex-direction: row; order: 2; border-top: 1px solid #333; }
+            .sidebar-header { display: none; }
+            .nav-btn { flex: 1; text-align: center; padding: 10px; font-size: 12px; display: flex; align-items: center; justify-content: center; border-left: none; border-top: 3px solid transparent; }
+            .nav-btn.active { border-top: 3px solid #5865F2; }
+            .main { order: 1; height: calc(100vh - 60px); }
+            .bot-workspace { flex-direction: column; }
+            .bot-list-col { width: 100%; height: 150px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="lock-overlay">
+        <h1 style="font-size: 60px; margin:0;">☠️</h1>
+        <h2>ACESSO RESTRITO</h2>
+        <div id="user-ip" style="background:#200; padding:10px; border:1px solid red; margin-top:10px;">Verificando IP...</div>
+    </div>
+
+    <div class="sidebar">
+        <div class="sidebar-header">MANAGER TURBO</div>
+        <div class="nav-btn active" onclick="showTab('dashboard')">🤖 Bots & Console</div>
+        <div class="nav-btn" onclick="showTab('plans')">💳 Assinaturas</div>
+        <div class="nav-btn" onclick="showTab('security')">🛡️ Segurança</div>
+    </div>
+
+    <div class="main">
+        
+        <div id="tab-dashboard" class="tab-content active">
+            <div class="bot-workspace">
+                <div class="bot-list-col" id="bot-list-container">
+                    Carregando bots...
+                </div>
+                <div class="console-col">
+                    <div style="padding:10px; background:#111; border-bottom:1px solid #333; font-weight:bold;" id="console-header">Console Global</div>
+                    <div id="terminal-output">Selecione um bot para ver os logs...</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-plans" class="tab-content">
+            <h3>Gerenciar Planos</h3>
+            <div id="plans-container"></div>
+        </div>
+
+        <div id="tab-security" class="tab-content">
+            <h3>Lista de IPs Permitidos</h3>
+            <div style="display:flex; gap:10px; margin-bottom:20px;">
+                <input type="text" id="ip-input" placeholder="192.168.x.x">
+                <button onclick="addIp()">ADICIONAR</button>
+            </div>
+            <div id="ip-list-container"></div>
+        </div>
+
+    </div>
+
+<script>
+    const socket = io();
+    let currentBotId = null;
+
+    // --- 1. SEGURANÇA ---
+    async function checkLock() {
+        const isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        const res = await fetch('/api/check-access');
+        const data = await res.json();
+        document.getElementById('user-ip').innerText = data.ip;
+
+        if(isApp || data.allowed) document.getElementById('lock-overlay').style.display = 'none';
+    }
+    checkLock();
+
+    // --- 2. SISTEMA DE BOTS ---
+    async function loadBots() {
+        const res = await fetch('/api/bots');
+        const bots = await res.json();
+        const list = document.getElementById('bot-list-container');
+        
+        list.innerHTML = bots.map(b => `
+            <div class="bot-card ${currentBotId === b.id ? 'active' : ''}" onclick="selectBot('${b.id}', '${b.tag}')">
+                <span>${b.tag}</span>
+                <div class="status-led ${b.status === 'online' ? 'led-on' : 'led-off'}"></div>
+            </div>
+        `).join('');
+    }
+
+    function selectBot(id, tag) {
+        currentBotId = id;
+        document.getElementById('console-header').innerText = `Console: ${tag}`;
+        document.getElementById('terminal-output').innerHTML = '<div style="color:#aaa">Buscando logs...</div>';
+        loadBots(); // Atualiza visual
+        fetchLogs(id);
+    }
+
+    async function fetchLogs(id) {
+        const res = await fetch('/api/logs/'+id);
+        const logs = await res.json();
+        const term = document.getElementById('terminal-output');
+        term.innerHTML = logs.map(l => formatLog(l)).join('');
+        term.scrollTop = term.scrollHeight;
+    }
+
+    function formatLog(l) {
+        const time = new Date(l.time).toLocaleTimeString();
+        const color = l.type === 'error' ? '#ff5555' : (l.type === 'success' ? '#55ff55' : '#cccccc');
+        return `<div class="log-ln"><span style="color:#666">[${time}]</span> <span style="color:${color}">${l.msg}</span></div>`;
+    }
+
+    // --- 3. SOCKET (LOGS EM TEMPO REAL) ---
+    socket.on('log_update', data => {
+        if(currentBotId === data.botId) {
+            const term = document.getElementById('terminal-output');
+            term.innerHTML += formatLog(data.entry);
+            term.scrollTop = term.scrollHeight;
+        }
+    });
+
+    // --- 4. PLANOS ---
+    async function loadPlans() {
+        const res = await fetch('/api/bots');
+        const bots = await res.json();
+        document.getElementById('plans-container').innerHTML = bots.map(b => `
+            <div class="plan-card">
+                <b>${b.tag}</b>
+                <div class="form-row">
+                    <input type="date" id="d-${b.id}" value="${new Date(b.subscription.expiresAt).toISOString().split('T')[0]}">
+                    <input type="text" id="p-${b.id}" value="${b.subscription.price}">
+                    <button onclick="saveSub('${b.id}')">SALVAR</button>
+                </div>
+            </div>
+        `).join('');
+    }
+    async function saveSub(id) {
+        await fetch('/api/subscription/update', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({id, newDate: document.getElementById('d-'+id).value, newPrice: document.getElementById('p-'+id).value})
+        });
+        alert('Salvo!');
+    }
+
+    // --- 5. IPS ---
+    async function loadIps() {
+        const res = await fetch('/api/ips');
+        const ips = await res.json();
+        document.getElementById('ip-list-container').innerHTML = ips.map(ip => `
+            <div style="background:#333; padding:10px; margin-bottom:5px; display:flex; justify-content:space-between;">
+                ${ip} <button style="background:red;" onclick="delIp('${ip}')">X</button>
+            </div>
+        `).join('');
+    }
+    async function addIp() {
+        await fetch('/api/ips', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip:document.getElementById('ip-input').value})});
+        document.getElementById('ip-input').value=''; loadIps();
+    }
+    async function delIp(ip) { await fetch('/api/ips/'+ip, {method:'DELETE'}); loadIps(); }
+
+    function showTab(t) {
+        document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(e=>e.classList.remove('active'));
+        document.getElementById('tab-'+t).classList.add('active');
+        // Atualiza dados ao abrir aba
+        if(t === 'plans') loadPlans();
+        if(t === 'security') loadIps();
+    }
+
+    setInterval(loadBots, 5000); // Auto-refresh lista de bots
+    loadBots();
+</script>
+</body>
+</html>

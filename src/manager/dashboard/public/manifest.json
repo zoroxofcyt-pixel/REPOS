@@ -1,0 +1,21 @@
+{
+  "name": "Bot Farm Manager",
+  "short_name": "Bot Manager",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111214",
+  "theme_color": "#1e1f22",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn.discordapp.com/embed/avatars/0.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://cdn.discordapp.com/embed/avatars/0.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
